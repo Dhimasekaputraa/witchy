@@ -1,0 +1,32 @@
+# Animasi Komputer
+
+### Daftar Modul
+1. Kurva dan Gerak Terkendali
+2. Partikel
+3. Fluida Grid
+
+### Dependensi
+- numpy-2.5.5
+- pyray-0.1.0
+
+### Langkah-langkah menjalankan program
+1. Salin repositori ini
+```
+git clone https://github.com/Dhimasekaputraa/witchy.git
+```
+2. Buat virtual environtment
+```
+python3 -m .venv venv
+```
+3. Aktifkan Virtyual environtment
+```
+source .venv/bin/activate
+```
+4. Instal file-file dependensi
+```
+pip install -r requirements.txt
+```
+### Kolaborator
+1. Aqilah Andra Amagasaki
+2. Nugaraha Bagya
+3. Dhimas Eka Putra
