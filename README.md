@@ -6,8 +6,11 @@
 3. Fluida Grid
 
 ### Dependensi
-- numpy-2.5.5
-- pyray-0.1.0
+- cffi==2.1.1
+- numpy==2.5.5
+- pycparser==3.12
+- pyray==0.1.0
+- raylib==6.2.0.0
 
 ### Langkah-langkah menjalankan program
 1. Salin repositori ini
@@ -18,7 +21,7 @@ git clone https://github.com/Dhimasekaputraa/witchy.git
 ```
 python3 -m .venv venv
 ```
-3. Aktifkan Virtyual environtment
+3. Aktifkan Virtual environtment
 ```
 source .venv/bin/activate
 ```
