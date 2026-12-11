@@ -1,19 +1,22 @@
 """
-spline.py - Modul A: Closed Catmull-Rom spline + kontrol kecepatan (arc-length, ease).
+spline.py : Modul A: Closed Catmull-Rom spline + kontrol kecepatan (px/s, arc-length, ease).
 
-Label sumber kode (untuk README / laporan):
-  [P7]      diambil dari materi dosen p7_catmull_rom.py; logika sama, hanya nama diubah ke bahasa Inggris
+Label sumber kode:
+  [P7]      diambil dari materi dosen p7_catmull_rom.py
   [P7*]     berbasis P7 dengan modifikasi (perubahannya dijelaskan di komentar)
-  [GROUP]   kode dari kelompok (potongan draw cauldron yang diberikan)
+  [GROUP]   kode dari kelompok
   [CLAUDE]  ditulis oleh Claude
 
 Jalankan mandiri:  python spline.py
-Kontrol : E = ease-in/out on/off | M = mode arc-length / t seragam | geser titik kunci dengan mouse
+Kontrol : atas/W = lebih cepat | bawah/S = lebih lambat | E = ease-in/out on/off
+          M = mode arc-length / t seragam | geser titik kunci dengan mouse
 
 Penggunaan ke modul lain:
     from spline import Path, make_initial_keys
     path = Path(make_initial_keys())
-    pos = path.update(dt)      # posisi ujung tongkat; path.speed = laju (px/s)
+    pos = path.update(dt)      # posisi ujung tongkat
+    path.speed                 # laju terukur (px/s)
+    path.speed_norm            # laju ternormalisasi 0..1 (untuk modul partikel)
 """
 import numpy as np
 import pyray as rl
@@ -22,15 +25,19 @@ import pyray as rl
 SCREEN_W, SCREEN_H = 1280, 720
 CAULDRON_X, CAULDRON_Y = 640, 450              # [GROUP] modul particle
 
-# Area cairan = elips "potion_color" pada draw_cauldron()
+# Area cairan cauldron
 AREA_CENTER = np.array([CAULDRON_X, CAULDRON_Y - 120], float)   # [GROUP] pusat permukaan ramuan
 AREA_RADII = np.array([155.0, 30.0])                            # [GROUP] radius horizontal & vertikal
 
-PATH_RX, PATH_RY = 110, 20     
-KEY_LIMIT = 0.90               
-CURVE_LIMIT = 0.97             
-NUM_KEYS = 6                   
-LAP_SECONDS = 6.0              
+PATH_RX, PATH_RY = 110, 20     # ukuran jalur awal
+KEY_LIMIT = 0.90               # titik kunci dijepit ke dalam 90% elips cairan
+CURVE_LIMIT = 0.97             # seluruh kurva harus di dalam 97% elips cairan
+NUM_KEYS = 6                   # jumlah key point
+
+SPEED_START = 75.0             # px/s, kecepatan awal
+SPEED_MAX = 250.0              # px/s, batas atas (juga pembagi untuk speed_norm)
+SPEED_STEP = 25.0              # px/s per sekali tekan tombol
+ACCEL = 320.0                  # px/s^2, batas perubahan laju (tidak ada sentakan)
 
 # Warna kuali:
 DARK_COLOR = rl.Color(45, 50, 66, 255)
@@ -111,13 +118,17 @@ def make_initial_keys():
     return AREA_CENTER + np.stack([PATH_RX * np.cos(a), PATH_RY * np.sin(a)], axis=1)
 
 
-# [CLAUDE] struktur kelas. Isi update() berasal dari main() P7
+# [CLAUDE] struktur kelas. Isi update() berasal dari main() P7 dengan tambahan kontrol kecepatan
 class Path:
     def __init__(self, keys):
-        self.use_arc_length = True       # [P7*] sama dengan mode_arc di P7
-        self.use_ease = False            # [P7*] sama dengan pakai_ease di P7
-        self.tau = 0.0                   # [P7*] waktu animasi ternormalisasi 0..1
-        self.speed = 0.0                 # [CLAUDE] laju ujung tongkat (px/s)
+        self.use_arc_length = True       
+        self.use_ease = False            
+        # phase maju sebesar jarak / panjang jalur, sehingga laju dalam px/s.
+        self.phase = 0.0                 # posisi dalam satu putaran, 0..1
+        self.speed_target = SPEED_START  # laju yang dipilih pengguna (px/s)
+        self.speed_cmd = SPEED_START     # laju yang sudah dihaluskan dan dipakai (px/s)
+        self.speed = 0.0                 # laju terukur ujung tongkat (px/s)
+        self.speed_norm = 0.0            # laju terukur / SPEED_MAX, dijepit 0..1
         self._apply(np.array(keys, float), *self._compute(keys))
         self.pos = path_point(self.Kp, 0.0)
 
@@ -131,6 +142,12 @@ class Path:
         self.s_norm, self.length, self.pts = s_norm, length, pts
         self.nseg = len(Kp) - 3
 
+    def faster(self):                    # [CLAUDE]
+        self.speed_target = min(SPEED_MAX, self.speed_target + SPEED_STEP)
+
+    def slower(self):                    # [CLAUDE]
+        self.speed_target = max(0.0, self.speed_target - SPEED_STEP)
+
     def move_key(self, i, target):
         """Geser titik kunci i ke target. Titik dijepit ke area cairan; bila kurva yang
         terbentuk keluar dari area, perubahan ditolak (return False)."""
@@ -143,19 +160,24 @@ class Path:
         return True
 
     def update(self, dt):
-        self.tau = (self.tau + dt / LAP_SECONDS) % 1.0
-        # [P7*] dari main() P7: waktu -> (ease) -> jarak ternormalisasi -> parameter t -> posisi
-        s = ease_sine(self.tau) if self.use_ease else self.tau
+        # [CLAUDE] laju didekatkan ke target dengan percepatan terbatas
+        max_dv = ACCEL * dt
+        self.speed_cmd += float(np.clip(self.speed_target - self.speed_cmd, -max_dv, max_dv))
+        # [CLAUDE] jarak yang ditempuh dt ini (speed_cmd * dt) dibagi panjang jalur -> kemajuan fase
+        self.phase = (self.phase + self.speed_cmd * dt / self.length) % 1.0
+        # [P7*] dari main() P7: (ease) -> jarak ternormalisasi -> parameter t -> posisi
+        s = ease_sine(self.phase) if self.use_ease else self.phase
         t = t_from_s(self.ts, self.s_norm, s) if self.use_arc_length else s * self.nseg
         new_pos = path_point(self.Kp, t)
-        # [CLAUDE] laju dari perpindahan posisi per dt
+        # [CLAUDE] laju terukur dari perpindahan posisi per dt
         self.speed = float(np.linalg.norm(new_pos - self.pos) / dt) if dt > 0 else 0.0
+        self.speed_norm = min(self.speed / SPEED_MAX, 1.0)
         self.pos = new_pos
         return new_pos
 
 
 # -- Gambar Kuali
-def V(p):                                # [P7] dari V (sama persis)
+def V(p):                                # [P7]
     return rl.Vector2(float(p[0]), float(p[1]))
 
 
@@ -195,6 +217,8 @@ def main():
         dt = min(rl.get_frame_time(), 0.05)
         if rl.is_key_pressed(rl.KEY_M): path.use_arc_length = not path.use_arc_length
         if rl.is_key_pressed(rl.KEY_E): path.use_ease = not path.use_ease
+        if rl.is_key_pressed(rl.KEY_UP) or rl.is_key_pressed(rl.KEY_W): path.faster()
+        if rl.is_key_pressed(rl.KEY_DOWN) or rl.is_key_pressed(rl.KEY_S): path.slower()
 
         mp = rl.get_mouse_position()
         mouse = np.array([mp.x, mp.y])
@@ -227,10 +251,11 @@ def main():
         rl.draw_fps(20, 20)
         rl.draw_text(f"Mode: {'arc-length' if path.use_arc_length else 't seragam'}",
                      20, 44, 20, rl.RAYWHITE)
-        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}   Panjang jalur: {path.length:.0f} px"
-                     f"   Laju: {path.speed:.0f} px/s", 20, 74, 18, rl.LIGHTGRAY)
-        rl.draw_text("E: ease | M: ganti mode | geser titik kunci dengan mouse (garis putus = batas titik kunci)",
-                     20, SCREEN_H - 10, 18, rl.LIGHTGRAY)
+        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}   Panjang jalur: {path.length:.0f} px",
+                     20, 74, 18, rl.LIGHTGRAY)
+        rl.draw_text(f"Kecepatan: target {path.speed_target:.0f} px/s | terukur {path.speed:.0f} px/s"
+                     f" | norm {path.speed_norm:.2f}", 20, 100, 18, rl.LIGHTGRAY)
+        rl.draw_text("atas/bawah: kecepatan | E: ease | M: ganti mode | mouse: geser titik kunci", 20, SCREEN_H - 28, 18, rl.LIGHTGRAY)
         rl.end_drawing()
     rl.close_window()
 
