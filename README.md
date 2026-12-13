@@ -3,7 +3,7 @@
 ### Daftar Modul
 1. Kurva dan Gerak Terkendali
 2. Partikel
-3. Fluida Grid
+3. Kinematik
 
 ### Dependensi
 - cffi==2.1.1
