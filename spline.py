@@ -9,7 +9,7 @@ Label sumber kode:
 
 Jalankan mandiri:  python spline.py
 Kontrol : atas/W = lebih cepat | bawah/S = lebih lambat | E = ease-in/out on/off
-          M = mode arc-length / t seragam | geser titik kunci dengan mouse
+          M = mode arc-length / t seragam | geser titik kunci dengan mouse | space = pause
 
 Penggunaan ke modul lain:
     from spline import Path, make_initial_keys
@@ -122,7 +122,8 @@ def make_initial_keys():
 class Path:
     def __init__(self, keys):
         self.use_arc_length = True       
-        self.use_ease = False            
+        self.use_ease = False      
+        self.paused = False      
         # phase maju sebesar jarak / panjang jalur, sehingga laju dalam px/s.
         self.phase = 0.0                 # posisi dalam satu putaran, 0..1
         self.speed_target = SPEED_START  # laju yang dipilih pengguna (px/s)
@@ -158,8 +159,13 @@ class Path:
             return False
         self._apply(keys, *result)       # [P7*] tabel dibangun ulang saat titik kunci berubah
         return True
+    
+    def toggle_pause(self):
+        self.paused = not self.paused
 
     def update(self, dt):
+        if self.paused:
+            return self.pos
         # [CLAUDE] laju didekatkan ke target dengan percepatan terbatas
         max_dv = ACCEL * dt
         self.speed_cmd += float(np.clip(self.speed_target - self.speed_cmd, -max_dv, max_dv))
@@ -217,8 +223,10 @@ def main():
         dt = min(rl.get_frame_time(), 0.05)
         if rl.is_key_pressed(rl.KEY_M): path.use_arc_length = not path.use_arc_length
         if rl.is_key_pressed(rl.KEY_E): path.use_ease = not path.use_ease
-        if rl.is_key_pressed(rl.KEY_UP) or rl.is_key_pressed(rl.KEY_W): path.faster()
-        if rl.is_key_pressed(rl.KEY_DOWN) or rl.is_key_pressed(rl.KEY_S): path.slower()
+        if rl.is_key_pressed(rl.KEY_UP): path.faster()
+        if rl.is_key_pressed(rl.KEY_DOWN): path.slower()
+        
+        if rl.is_key_pressed(rl.KEY_SPACE): path.toggle_pause()
 
         mp = rl.get_mouse_position()
         mouse = np.array([mp.x, mp.y])
@@ -249,13 +257,13 @@ def main():
             rl.draw_text(f"K{i}", int(p[0]) + 10, int(p[1]) - 24, 18, rl.RAYWHITE)
         rl.draw_circle_v(V(path.pos), 9, rl.YELLOW)
         rl.draw_fps(20, 20)
-        rl.draw_text(f"Mode: {'arc-length' if path.use_arc_length else 't seragam'}",
+        rl.draw_text(f"Mode: {'arc-length' if path.use_arc_length else 't seragam'} {'| Paused' if path.paused else ''}",
                      20, 44, 20, rl.RAYWHITE)
-        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}   Panjang jalur: {path.length:.0f} px",
+        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}  Panjang jalur: {path.length:.0f} px",
                      20, 74, 18, rl.LIGHTGRAY)
         rl.draw_text(f"Kecepatan: target {path.speed_target:.0f} px/s | terukur {path.speed:.0f} px/s"
                      f" | norm {path.speed_norm:.2f}", 20, 100, 18, rl.LIGHTGRAY)
-        rl.draw_text("atas/bawah: kecepatan | E: ease | M: ganti mode | mouse: geser titik kunci", 20, SCREEN_H - 28, 18, rl.LIGHTGRAY)
+        rl.draw_text("atas/bawah: kecepatan | E: ease | M: ganti mode | mouse: geser titik kunci | space: pause", 20, SCREEN_H - 28, 18, rl.LIGHTGRAY)
         rl.end_drawing()
     rl.close_window()
 
