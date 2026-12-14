@@ -259,7 +259,7 @@ def main():
         rl.draw_fps(20, 20)
         rl.draw_text(f"Mode: {'arc-length' if path.use_arc_length else 't seragam'} {'| Paused' if path.paused else ''}",
                      20, 44, 20, rl.RAYWHITE)
-        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}  Panjang jalur: {path.length:.0f} px",
+        rl.draw_text(f"Ease-in/out: {'ON' if path.use_ease else 'OFF'}  Panjang jalur: {path.length:.0f} px  Phase: {path.phase:.2f}",
                      20, 74, 18, rl.LIGHTGRAY)
         rl.draw_text(f"Kecepatan: target {path.speed_target:.0f} px/s | terukur {path.speed:.0f} px/s"
                      f" | norm {path.speed_norm:.2f}", 20, 100, 18, rl.LIGHTGRAY)
