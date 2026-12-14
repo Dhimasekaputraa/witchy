@@ -14,21 +14,41 @@
 
 ### Langkah-langkah menjalankan program
 1. Salin repositori ini
-```
-git clone https://github.com/Dhimasekaputraa/witchy.git
-```
-2. Buat virtual environtment
-```
-python3 -m .venv venv
-```
-3. Aktifkan Virtual environtment
-```
-source .venv/bin/activate
-```
+    ```
+    git clone https://github.com/Dhimasekaputraa/witchy.git
+    ```
+2. Buat virtual environment
+   
+    Windows:
+    ```
+    python -m venv .venv
+    ```
+
+    Linux/macOS:
+    ```
+    python3 -m venv .venv
+    ```
+
+3. Aktifkan Virtual environment
+    
+    Windows (PowerShell):
+      ```
+      .\.venv\Scripts\Activate.ps1
+      ```
+
+      Windows (Git Bash):
+      ```
+      source .venv/Scripts/activate
+      ```
+
+      Linux/macOS:
+      ```
+      source .venv/bin/activate
+      ```
 4. Instal file-file dependensi
-```
-pip install -r requirements.txt
-```
+    ```
+    pip install -r requirements.txt
+    ```
 ### Kolaborator
 1. Aqilah Andra Amagasaki
 2. Nugaraha Bagya
