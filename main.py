@@ -11,9 +11,9 @@ import math
 import numpy as np
 import pyray as rl
 
-from spline import (
+from modules.spline import (
     Path,
-    AREA_CENTER,
+    SPEED_START,
     AREA_RADII,
     KEY_LIMIT,
     CURVE_LIMIT,
@@ -25,8 +25,8 @@ from spline import (
     V,
     draw_dashed_ellipse,
 )
-from kinematik import build_arm, follow_target, draw as draw_arm, identity, apply, BODY_OFFSET
-from particles import CauldronParticles, draw_cauldron
+from modules.kinematik import build_arm, follow_target, draw as draw_arm, identity, apply, BODY_OFFSET
+from modules.particles import CauldronParticles, draw_cauldron
 
 # ---------------------------------------------------------------------
 # Config (semua posisi & skala diatur di main.py)
@@ -168,14 +168,14 @@ HELP_LINES = [
     "kiri / kanan : kecepatan mengaduk",
     "E            : ease-in/out on/off",
     "M            : mode arc-length / t seragam",
-    "SPASI        : jeda mengaduk",
-    "TAB          : tampilkan/sembunyikan jalur (mode edit)",
-    "mouse (seret): geser titik kunci jalur (saat mode edit)",
+    "mouse        : geser titik kunci jalur (saat mode edit)",
     "F            : api on/off",
     "atas / bawah : intensitas api",
     "[ / ]        : laju maksimum api",
-    "R            : reset partikel",
-    "D            : tampilkan sendi lengan",
+    "SPASI        : jeda",
+    "R            : reset",
+    "D            : tampilkan/sembunyikan sendi lengan",
+    "TAB          : tampilkan/sembunyikan jalur (mode edit)",
     "H            : tampilkan/sembunyikan bantuan",
 ]
 
@@ -239,6 +239,17 @@ def main():
             fire_level = max(0, fire_level - 1)
         if rl.is_key_pressed(rl.KEY_R):
             effects.reset()
+            init_keys = make_keys(PATH_RX, PATH_RY)
+            path._apply(init_keys, *path._compute(init_keys))
+            path.phase = 0.0
+            path.pos = path.pts[0].copy()
+            dragged, rejected = -1, False
+            path.speed_target = SPEED_START
+            path.speed_cmd = SPEED_START
+            path.speed = 0.0
+            path.speed_norm = 0.0
+            path.use_ease = False
+            path.use_arc_length = True
         effects.max_fire_rate = FIRE_RATE_LEVELS[fire_level]
 
         if edit_mode:
@@ -282,9 +293,12 @@ def main():
 
         # ---- 3. Laju ujung tongkat dari hasil IK -> partikel ----
         raw_speed = float(np.linalg.norm(stick_tip - prev_stick_tip) / dt) if dt > 0 else 0.0
-        stir_speed = smooth(stir_speed, raw_speed, dt, SPEED_TAU)
+        if not path.paused:
+            stir_speed = smooth(stir_speed, raw_speed, dt, SPEED_TAU)
+            effects.update(dt, stir_speed, fire_intensity)
+        else:
+            stir_speed = 0
         prev_stick_tip = stick_tip
-        effects.update(dt, stir_speed, fire_intensity)
         stats = effects.get_stats()
 
         # ---- gambar ----
@@ -324,7 +338,7 @@ def main():
 
         # ---- pengukuran di layar ----
         ok = track_err <= TRACK_WARN_PX
-        spline_speed = 0.0 if path.paused else path.speed
+        spline_speed = path.speed
         lines = [
             (
                 f"SPLINE: target {path.speed_target:.0f} px/s | spline {spline_speed:.0f} px/s | fase {path.phase:.2f}"
@@ -336,7 +350,7 @@ def main():
                 f"Inverse Kinematik: galat pelacakan {track_err:.2f} px{'' if ok else '  (di luar jangkauan)'} | CCD {ik_ms:.2f} ms"
                 f" | sendi: bahu {math.degrees(shoulder.angle):.0f}  siku {math.degrees(elbow.angle):.0f}"
                 f"  tangan {math.degrees(wrist.angle):.0f} deg",
-                rl.LIME if ok else rl.RED,
+                rl.RAYWHITE if ok else rl.RED,
             ),
             (
                 f"PARTIKEL: laju aduk (IK) {stir_speed:.0f} px/s | gelembung {stats['bubble_count']}"
