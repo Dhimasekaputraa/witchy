@@ -25,7 +25,7 @@ from spline import (
     V,
     draw_dashed_ellipse,
 )
-from kinematik import build_arm, follow_target, draw as draw_arm, identity, apply, BODY_OFFSET
+from kinematik import build_arm, follow_target, draw as draw_arm, identity, apply
 from particles import CauldronParticles, draw_cauldron
 
 # ---------------------------------------------------------------------
@@ -38,7 +38,8 @@ BG = rl.Color(22, 25, 43, 255)
 FLOOR = rl.Color(42, 39, 57, 255)
 WOOD = rl.Color(145, 91, 48, 255)
 GOLD = rl.Color(235, 177, 66, 255)
-
+SHOULDER_POS = (100,100)
+BODY_OFFSET =(0,-45)
 CAULDRON_POS = (720.0, 540.0)
 CAULDRON_SCALE = 0.75
 
@@ -188,7 +189,7 @@ def main():
     rl.set_target_fps(FPS)
 
     textures = load_textures()
-    shoulder, wrist, _ = build_arm(SHOULDER_POS, textures)
+    shoulder, wrist, _= build_arm(SHOULDER_POS, textures)
     elbow = wrist.parent
     path = Path(make_keys(PATH_RX, PATH_RY))
     effects = CauldronParticles(CAULDRON_X, CAULDRON_Y)

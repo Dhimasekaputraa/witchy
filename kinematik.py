@@ -254,7 +254,7 @@ def build_arm(root_pos, textures, arm_config=None):
     for node, angle in rest_angles.items():
         node.angle = angle
 
-    return shoulder,elbow, wrist, rest_angles
+    return shoulder, wrist, rest_angles
 
 
 #Testing modul
@@ -269,7 +269,7 @@ def main():
         "forearm": rl.load_texture("assets/witch_forearm.png"),
     }
 
-    shoulder, elbow, wrist, rest_angles = build_arm(root_pos=SHOULDER_POS, textures=textures)
+    shoulder, wrist, rest_angles = build_arm(root_pos=SHOULDER_POS, textures=textures)
 
     line_start = (450.0, 180.0)
     line_end = (450.0, 420.0)
@@ -284,7 +284,7 @@ def main():
     elapsed = 0.0
     active_target = None
     debug_mode = True
-
+    elbow = wrist.parent
     while not rl.window_should_close():
         dt = rl.get_frame_time()
         elapsed += dt
