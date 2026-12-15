@@ -2,8 +2,8 @@ import math
 import pyray as rl
 import math
 
-SHOULDER_POS = (100,100)
-BODY_OFFSET =(0,-45)
+SHOULDER_POS = (350,300)
+BODY_OFFSET =(-140,-250)
 
 ARM_CONFIG = {
     "upper": {
@@ -198,7 +198,7 @@ def follow_target(end_node, target_source, *args, max_iteration=15, tolerance=0.
 
 
 def build_arm(root_pos, textures, arm_config=None):
-    # Deep-copy defaults per segment so overrides don't mutate DEFAULT_ARM_CONFIG
+
     cfg = {part: vals.copy() for part, vals in ARM_CONFIG.items()}
     if arm_config:
         for part, vals in arm_config.items():
@@ -218,7 +218,7 @@ def build_arm(root_pos, textures, arm_config=None):
         texture_pad=cfg["upper"]["pad"],
         texture_scale=cfg["upper"]["scale_y"],
         min_angle=math.radians(-90),
-        max_angle=math.radians(90),
+        max_angle=math.radians(135),
     )
 
     elbow = shoulder.add_child(Node(
@@ -263,20 +263,19 @@ def main():
     rl.set_target_fps(60)
 
     textures = {
-        "body" : rl.load_texture("assets/witch_mainbody.png"),
+        "body": rl.load_texture("assets/witch_mainbody.png"),
         "upper": rl.load_texture("assets/witch_upperarm.png"),
         "hand": rl.load_texture("assets/witch_hand.png"),
         "forearm": rl.load_texture("assets/witch_forearm.png"),
     }
 
-    shoulder, wrist, rest_angles = build_arm(root_pos=(250, 300), textures=textures)
+    shoulder, wrist, rest_angles = build_arm(root_pos=SHOULDER_POS, textures=textures)
 
-    #dummy path buat tes follow target
     line_start = (450.0, 180.0)
     line_end = (450.0, 420.0)
 
     def dummy_line_path(elapsed_time):
-        t = (math.sin(elapsed_time * 2.0) + 1.0) / 2.0  # Ping-pong 0.0 -> 1.0
+        t = (math.sin(elapsed_time * 2.0) + 1.0) / 2.0
         x = line_start[0] + (line_end[0] - line_start[0]) * t
         y = line_start[1] + (line_end[1] - line_start[1]) * t
         return (x, y)
@@ -285,12 +284,11 @@ def main():
     elapsed = 0.0
     active_target = None
     debug_mode = True
-
+    elbow = wrist.parent
     while not rl.window_should_close():
         dt = rl.get_frame_time()
         elapsed += dt
 
-        # Mode click untuk testing apa CCD berfungsi, Mode dummy line untuk mengetes input handling dari spline
         if rl.is_key_pressed(rl.KEY_SPACE):
             use_dummy_line = not use_dummy_line
             active_target = None
@@ -298,7 +296,6 @@ def main():
             debug_mode = not debug_mode
 
         if use_dummy_line:
-            # Test follow_target() with a callable path function
             active_target = follow_target(wrist, dummy_line_path, elapsed)
         else:
             if rl.is_mouse_button_down(rl.MOUSE_BUTTON_LEFT):
@@ -308,6 +305,43 @@ def main():
                 active_target = None
                 for node, rest_angle in rest_angles.items():
                     node.angle += (rest_angle - node.angle) * 0.1
+
+        # Kalkulasi data
+        ee_x, ee_y = apply(wrist.world_matrix(), wrist.length, 0)
+        sh_x, sh_y = apply(shoulder.world_matrix(), 0, 0)
+
+        shoulder_deg = math.degrees(shoulder.angle)
+        elbow_deg = math.degrees(elbow.angle)
+        wrist_deg = math.degrees(wrist.angle)
+
+        fps = rl.get_fps()
+        delay_ms = dt * 1000.0
+
+        # Radius jangkauan maksimum dari pangkal bahu
+        max_reach = shoulder.length + elbow.length + wrist.length
+        is_out_of_reach = False
+        err_dist = 0.0
+
+        if active_target is not None:
+            tx, ty = active_target
+            err_x = tx - ee_x
+            err_y = ty - ee_y
+            err_dist = math.hypot(err_x, err_y)
+            dist_from_shoulder = math.hypot(tx - sh_x, ty - sh_y)
+
+            target_str = f"Target      : ({tx:.1f}, {ty:.1f})"
+
+            # Di luar jangkauan jika jarak dari bahu > panjang total lengan,
+            # atau solver CCD tidak bisa mencapai toleransi karena limit sudut/tangan sejajar
+            if dist_from_shoulder > max_reach or err_dist > 1.0:
+                is_out_of_reach = True
+                reason = "Melebihi radius maks" if dist_from_shoulder > max_reach else "Terbatas sudut sendi"
+                error_str = f"Galat (Err) : TARGET DI LUAR JANGKAUAN ({reason} | {err_dist:.2f} px)"
+            else:
+                error_str = f"Galat (Err) : {err_dist:.2f} px (dx: {err_x:+.1f}, dy: {err_y:+.1f})"
+        else:
+            target_str = "Target      : None (Rest)"
+            error_str = "Galat (Err) : -"
 
         rl.begin_drawing()
         rl.clear_background(rl.RAYWHITE)
@@ -321,21 +355,45 @@ def main():
             body_y = int(SHOULDER_POS[1] + BODY_OFFSET[1])
             rl.draw_texture(body_tex, body_x, body_y, rl.WHITE)
 
-        draw(shoulder, identity(),debug_mode=debug_mode)
+        draw(shoulder, identity(), debug_mode=debug_mode)
 
+        # Visualisasi titik end-effector (biru) dan target (merah)
+        rl.draw_circle(int(ee_x), int(ee_y), 4, rl.BLUE)
         if active_target is not None:
             rl.draw_circle(int(active_target[0]), int(active_target[1]), 6, rl.RED)
+            if debug_mode:
+                rl.draw_line_ex((ee_x, ee_y), active_target, 1, rl.RED)
+                # Opsional: gambar lingkaran batas jangkauan maksimum dari bahu
+                rl.draw_circle_lines(int(sh_x), int(sh_y), int(max_reach), rl.LIGHTGRAY)
 
+        # --- Render Informasi di Layar ---
         mode_text = "Mengikuti garis" if use_dummy_line else "Mengikuti Mouse"
-        rl.draw_text(f"Mode: {mode_text}", 15, 15, 18, rl.DARKGRAY)
-        rl.draw_text("Spasi untuk ganti mode", 15, 40, 16, rl.GRAY)
+        rl.draw_text(f"Mode: {mode_text} [Spasi: Ganti | D: Debug]", 15, 15, 16, rl.DARKGRAY)
+
+        hud_lines = [
+            error_str,
+            target_str,
+            f"End-Effector: ({ee_x:.1f}, {ee_y:.1f})",
+            f"Sudut Bahu  : {shoulder_deg:6.2f} deg",
+            f"Sudut Siku  : {elbow_deg:6.2f} deg",
+            f"Sudut Perg. : {wrist_deg:6.2f} deg",
+        ]
+        start_y = 45
+        for i, line in enumerate(hud_lines):
+            color = rl.RED if (i == 0 and is_out_of_reach) else rl.BLACK
+            rl.draw_text(line, 15, start_y + i * 20, 16, color)
+    
+        # Performa (FPS & ms delay) 
+        perf_text = f"FPS: {fps} | Delay: {delay_ms:.2f} ms"
+        text_width = rl.measure_text(perf_text, 16)
+        rl.draw_text(perf_text, 800 - text_width - 15, 15, 16, rl.DARKGREEN)
+
         rl.end_drawing()
 
     for tex in textures.values():
         if tex.id != 0:
             rl.unload_texture(tex)
     rl.close_window()
-
 
 if __name__ == "__main__":
     main()
