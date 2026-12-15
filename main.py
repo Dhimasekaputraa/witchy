@@ -25,7 +25,7 @@ from modules.spline import (
     V,
     draw_dashed_ellipse,
 )
-from modules.kinematik import build_arm, follow_target, draw as draw_arm, identity, apply, BODY_OFFSET
+from modules.kinematik import build_arm, follow_target, draw as draw_arm, identity, apply
 from modules.particles import CauldronParticles, draw_cauldron
 
 # ---------------------------------------------------------------------
@@ -38,7 +38,8 @@ BG = rl.Color(22, 25, 43, 255)
 FLOOR = rl.Color(42, 39, 57, 255)
 WOOD = rl.Color(145, 91, 48, 255)
 GOLD = rl.Color(235, 177, 66, 255)
-
+SHOULDER_POS = (100,100)
+BODY_OFFSET =(0,-45)
 CAULDRON_POS = (720.0, 540.0)
 CAULDRON_SCALE = 0.75
 
@@ -165,18 +166,18 @@ def draw_text_lines(lines, x, y, size=18, gap=24):
 
 HELP_LINES = [
     "KONTROL",
-    "kiri / kanan : kecepatan mengaduk",
-    "E            : ease-in/out on/off",
-    "M            : mode arc-length / t seragam",
-    "mouse        : geser titik kunci jalur (saat mode edit)",
-    "F            : api on/off",
-    "atas / bawah : intensitas api",
-    "[ / ]        : laju maksimum api",
-    "SPASI        : jeda",
-    "R            : reset",
-    "D            : tampilkan/sembunyikan sendi lengan",
-    "TAB          : tampilkan/sembunyikan jalur (mode edit)",
-    "H            : tampilkan/sembunyikan bantuan",
+    "Kiri / Kanan : Kecepatan mengaduk",
+    "E            : Toggle ease-in/out",
+    "M            : Switch Mode arc-length / t seragam",
+    "TAB          : Toggle spline",
+    "Mouse (seret): Geser titik kunci jalur",
+    "F            : Toggle api",
+    "Atas / Bawah : Intensitas api",
+    "[ / ]        : Laju maksimum api",
+    "SPASI        : Jeda animasi",
+    "R            : Reset animasi",
+    "D            : Toggle kinematic Joint",
+    "H            : Toggle guide control",
 ]
 
 
@@ -188,7 +189,7 @@ def main():
     rl.set_target_fps(FPS)
 
     textures = load_textures()
-    shoulder, wrist, _ = build_arm(SHOULDER_POS, textures)
+    shoulder, wrist, _= build_arm(SHOULDER_POS, textures)
     elbow = wrist.parent
     path = Path(make_keys(PATH_RX, PATH_RY))
     effects = CauldronParticles(CAULDRON_X, CAULDRON_Y)
@@ -203,7 +204,7 @@ def main():
     stir_speed = 0.0
     track_err, ik_ms = 0.0, 0.0
     dragged, rejected = -1, False
-    edit_mode, show_joints, show_help = True, False, True
+    edit_mode, show_joints, show_help = False, False, True
     fire_intensity, fire_level = 1.0, 0
 
     while not rl.window_should_close():
@@ -296,8 +297,6 @@ def main():
         if not path.paused:
             stir_speed = smooth(stir_speed, raw_speed, dt, SPEED_TAU)
             effects.update(dt, stir_speed, fire_intensity)
-        else:
-            stir_speed = 0
         prev_stick_tip = stick_tip
         stats = effects.get_stats()
 
